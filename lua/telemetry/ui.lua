@@ -73,14 +73,30 @@ end
 local MAX_LINES = 2000
 
 -- opts: { source_name, header, lines, ft?, refetch? }
--- One buffer per call; line 1 is always "# <header>" (spec-mandated).
+-- Buffer registry: repeated opens of the same view (an R press, picking the
+-- same metric/trace twice) reuse that buffer and refresh it in place.
+local REGISTRY = {}
+
+-- line 1 is always "# <header>" (spec-mandated)
 function M.show_result(opts)
-	local buf = vim.api.nvim_create_buf(false, true)
-	vim.bo[buf].buftype = "nofile"
-	vim.bo[buf].bufhidden = "hide"
-	vim.bo[buf].swapfile = false
-	if opts.ft then
-		vim.bo[buf].filetype = opts.ft
+	local key = tostring(opts.source_name or "result")
+	local buf = REGISTRY[key]
+	local fresh = not (buf and vim.api.nvim_buf_is_valid(buf) and vim.fn.bufexists(buf) == 1)
+	if fresh then
+		buf = vim.api.nvim_create_buf(false, true)
+		vim.bo[buf].buftype = "nofile"
+		vim.bo[buf].bufhidden = "hide"
+		vim.bo[buf].swapfile = false
+		if opts.ft then
+			vim.bo[buf].filetype = opts.ft
+		end
+		local name = "telemetry://" .. key
+		if vim.fn.bufexists(name) == 1 then
+			name = name .. "(" .. vim.fn.localtime() .. ")"
+		end
+		vim.api.nvim_buf_set_name(buf, name)
+		vim.api.nvim_buf_set_keymap(buf, "n", "q", "<cmd>bdelete<CR>", { noremap = true, silent = true })
+		REGISTRY[key] = buf
 	end
 
 	local display = opts.lines or {}
@@ -97,9 +113,7 @@ function M.show_result(opts)
 		body[#body + 1] = "… truncated"
 	end
 	vim.api.nvim_buf_set_lines(buf, 0, -1, false, body)
-	vim.api.nvim_buf_set_name(buf, string.format("telemetry://%s", opts.source_name or "result"))
 
-	vim.api.nvim_buf_set_keymap(buf, "n", "q", "<cmd>bdelete<CR>", { noremap = true, silent = true })
 	if opts.refetch then
 		vim.api.nvim_buf_set_keymap(buf, "n", "R", "", {
 			noremap = true,
@@ -108,10 +122,18 @@ function M.show_result(opts)
 				opts.refetch()
 			end,
 		})
+	else
+		pcall(vim.api.nvim_buf_del_keymap, buf, "n", "R")
 	end
 
-	vim.cmd("rightbelow split")
-	vim.api.nvim_win_set_buf(0, buf)
+	-- show: focus an existing window holding the buffer, else open in a split
+	local wins = vim.fn.win_findbuf(buf)
+	if #wins == 0 then
+		vim.cmd("rightbelow split")
+		vim.api.nvim_win_set_buf(0, buf)
+	else
+		vim.api.nvim_set_current_win(wins[1])
+	end
 	return buf
 end
 

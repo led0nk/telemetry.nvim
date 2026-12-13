@@ -41,6 +41,29 @@ local function parse_labels(lbody)
 	return labels
 end
 
+-- quote-aware scan of a `{…}` label block: returns the body without braces,
+-- the remainder after the block, and whether a balanced block was found
+local function scan_label_block(rest)
+	local in_quote = false
+	local i = 2
+	while i <= #rest do
+		local c = rest:sub(i, i)
+		if in_quote then
+			if c == "\\" then
+				i = i + 1
+			elseif c == '"' then
+				in_quote = false
+			end
+		elseif c == '"' then
+			in_quote = true
+		elseif c == "}" then
+			return rest:sub(2, i - 1), rest:sub(i + 1), true
+		end
+		i = i + 1
+	end
+	return nil, rest, false
+end
+
 --- parse(text) -> { { name, help?, type?, samples = { { labels = table, value = string } } } }
 --- in first-appearance order; unparseable lines are skipped silently.
 function M.parse(text)
@@ -72,10 +95,12 @@ function M.parse(text)
 					local labels = {}
 
 					if rest and rest:sub(1, 1) == "{" then
-						local lbody = rest:match("^{(.-)}")
-						rest = rest:match("^%b{}%s*(%S.*)$") or ""
-						if lbody then
+						local lbody, after, closed = scan_label_block(rest)
+						if closed and lbody then
 							labels = parse_labels(lbody)
+							rest = after:match("^%s*(.*)$") or ""
+						else
+							rest = ""
 						end
 					end
 

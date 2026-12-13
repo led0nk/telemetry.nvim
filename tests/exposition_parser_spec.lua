@@ -23,6 +23,15 @@ describe("exposition parser", function()
 		assert.are.equal("uptime", m[1].help)
 	end)
 
+	it("parses label values containing closing braces", function()
+		-- review finding: first-match `}` swallowed the sample
+		local m = parser.parse('a{x="}"} 7\nname{k="v"} 12.5\n')
+		assert.are.equal(2, #m)
+		assert.are.equal("}", m[1].samples[1].labels.x)
+		assert.are.equal("7", m[1].samples[1].value)
+		assert.are.equal("12.5", m[2].samples[1].value)
+	end)
+
 	it("handles escaped quotes, newlines and backslashes in label values", function()
 		local m = parser.parse('msg{content="say \\"hi\\" \\\\ \\n"} 1\n')
 		assert.are.equal('say "hi" \\ ' .. "\n", m[1].samples[1].labels.content)
