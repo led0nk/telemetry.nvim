@@ -6,7 +6,7 @@ render into plain text buffers.
 
 Not a dashboard: the editor-side surface for the query APIs you already run.
 Results land in buffers — greppable, yankable, with the exact query in the
-buffer header.
+buffer header (truncated at 2000 lines).
 
 ## Install
 
@@ -19,7 +19,7 @@ buffer header.
   cmd = "Telemetry",
   opts = {
     sources = {
-      -- one entry per backend instance, type identifies the provider module
+      -- one entry per backend instance; `type` selects the provider module
       -- { type = "prometheus", name = "homelab", url = "http://localhost:9090" },
       -- { type = "loki",       name = "homelab", url = "http://localhost:3100" },
       -- { type = "tempo",      name = "homelab", url = "http://localhost:3200" },
@@ -30,22 +30,27 @@ buffer header.
 }
 ```
 
+Optional per source: `headers = { Authorization = "Bearer …" }` for auth.
+
 ## Usage
 
-`:Telemetry` opens the source picker, then drill down:
+`:Telemetry` opens the source picker, then you drill down:
 
 | Provider | Flow |
 |---|---|
 | prometheus | time window → metric name → instant query as a table buffer |
-| loki | time window → label → value → stream → log lines buffer |
-| tempo | time window → service → recent traces → span tree buffer |
-| exposition | metric list → per-metric sample buffer (dev sources from `.telemetry.lua`) |
+| loki | time window → label → value → log lines buffer |
+| tempo | time window → recent traces → span tree (`[E]` = error span) |
+| exposition | metric list → `<CR>` on a metric opens its samples |
 
-Result buffers: `q` closes, `R` re-runs the query that produced the buffer.
+Result buffers: `q` closes, `R` re-runs the query that produced the buffer,
+`<CR>` on a metric/span line opens its details. Empty results open an empty
+buffer saying `no data` instead of erroring; if a backend is unreachable the
+picker shows a one-line error and stays open.
 
 ## Project-local dev sources
 
-When you are developing a service that exposes a `/metrics` endpoint, drop
+When you are *developing* a service that exposes a `/metrics` endpoint, drop
 a one-line `.telemetry.lua` in the project root (searched upward from CWD):
 
 ```lua
@@ -54,9 +59,15 @@ return {
 }
 ```
 
-Those sources appear in the same picker, marked `(dev)`.
+Those sources appear in the same picker, marked `(dev)`. A broken dev file
+shows up as a `dev source error` notice, never a crash.
+
+## Roadmap
+
+- custom PromQL/LogQL query input per provider
+- log tailing
+- Dash0 provider
 
 ## Status
 
-v0.1.0 — see [docs/spec.md](docs/spec.md) for the design behind it.
-Read-only: the plugin never writes to any backend.
+v0.1.0. Read-only: the plugin never writes to any backend.
